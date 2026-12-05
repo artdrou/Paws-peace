@@ -57,7 +57,7 @@ jobs:
       - name: Publier l'OTA
         run: |
           set -o pipefail
-          eas update --channel preview --environment preview --non-interactive --message "$(git log -1 --pretty=%s)" | tee update.log
+          eas update --platform android --channel preview --environment preview --non-interactive --message "$(git log -1 --pretty=%s)" | tee update.log
           # Vérifie l'empreinte réellement publiée pour Android
           RV=$(grep -A1 -E "Runtime version" update.log | grep -oE "[0-9a-f]{40}" | head -1)
           echo "Runtime publiée : $RV"

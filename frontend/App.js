@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { CATS, buttonLabel, sinceLabel } from './src/cats';
+import { CATS, buttonLabel, sinceLabel, todayLabel } from './src/cats';
 import { COLORS, darken } from './src/theme';
 import { confirm, getStatus, setAccessCode, toggle } from './src/api';
 import { getCat, setCat, getPushToken, getStoredAccessCode, storeAccessCode } from './src/storage';
@@ -387,6 +387,9 @@ function CatRow({ c, state, t, big }) {
             {out ? `Dehors · ${sinceLabel(state.updatedAt)}` : "À l'intérieur"}
           </Text>
         </View>
+        {out && state.outsideToday != null && (
+          <Text style={[styles.today, { color: t.muted }]}>{todayLabel(state.outsideToday)}</Text>
+        )}
       </View>
     </View>
   );
@@ -439,6 +442,7 @@ const styles = StyleSheet.create({
   },
   pillIcon: { height: PILL_ICON, marginRight: 8 },
   pillText: { fontSize: 16, fontWeight: '700' },
+  today: { marginTop: 6, marginLeft: 4, fontSize: 14, fontWeight: '600' },
   sep: { height: 2, borderRadius: 1, marginVertical: 20 },
   buttonBase: { marginTop: 24, borderRadius: 32, paddingBottom: BUTTON_DEPTH, ...shadow },
   button: {

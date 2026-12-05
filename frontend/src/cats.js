@@ -27,6 +27,14 @@ export function buttonLabel(catKey, outside) {
   return outside ? `${c.name} rentre` : `${c.name} sort`; // verbe d'action : c'est un bouton
 }
 
+// Temps passé dehors aujourd'hui (secondes) -> « 1h20 dehors aujourd'hui »
+export function todayLabel(secs) {
+  const m = Math.round(secs / 60);
+  const h = Math.floor(m / 60);
+  const d = h ? `${h}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
+  return `${d} dehors aujourd'hui`;
+}
+
 export function sinceLabel(iso) {
   if (!iso) return '';
   const d = new Date(iso);

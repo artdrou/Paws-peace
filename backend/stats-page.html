@@ -193,14 +193,15 @@
   const num = (x, dec = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: dec, minimumFractionDigits: 0 });
   const hourRange = (a, b) => `${a} h et ${b % 24} h`;
 
-  // Appelle cb(dateDébutHeure, ms) pour chaque tranche horaire entre s et e
+  // Appelle cb(date, ms) pour chaque tranche horaire entre s et e.
+  // Limites d'heure calculées en temps absolu : avec setMinutes(0), le passage à l'heure
+  // d'hiver (2 h 00 qui revient) renvoyait en arrière et la boucle ne finissait jamais.
+  // (Le décalage de Paris est toujours un nombre entier d'heures.)
   function eachHour(s, e, cb) {
     let t = s;
     while (t < e) {
-      const d = new Date(t);
-      d.setMinutes(0, 0, 0);
-      const next = Math.min(e, d.getTime() + H);
-      cb(d, next - t);
+      const next = Math.min(e, Math.floor(t / H) * H + H);
+      cb(new Date(t), next - t);
       t = next;
     }
   }

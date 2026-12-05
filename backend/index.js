@@ -1,12 +1,14 @@
 // Backend "Paws Peace" — Express + Postgres + Expo Push (Android) + Web Push (web app)
 // Déployé sur Railway. Variables d'env : APP_KEY, DATABASE_URL (fourni par le plugin Postgres), PORT (fourni par Railway),
-// ACCESS_CODE (code d'accès de la web app), VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT (Web Push)
+// ACCESS_CODE (code d'accès de la web app), VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT (Web Push),
+// STATS_KEY (page privée /stats?key=…, voir stats.js)
 
 const path = require('path');
 const express = require('express');
 const { Pool } = require('pg');
 const { Expo } = require('expo-server-sdk');
 const webpush = require('web-push');
+const { statsRoute } = require('./stats');
 
 const PORT = process.env.PORT || 3000;
 const APP_KEY = process.env.APP_KEY;
@@ -203,6 +205,9 @@ async function checkReminders() {
 // ---------- Routes ----------
 
 app.get('/health', (req, res) => res.send('ok'));
+
+// Page de stats privée : protégée par sa propre clé (STATS_KEY), pas par la clé de l'app
+app.get('/stats', statsRoute(pool));
 
 // Web app (générée par `npm run build:web` dans frontend/) : pages publiques, les données restent protégées
 app.use(

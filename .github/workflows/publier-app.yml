@@ -36,6 +36,23 @@ jobs:
 
       - run: npm ci
 
+      # Même google-services.json que sur le PC qui a construit l'APK : son contenu entre
+      # dans l'empreinte (runtime version). Avec le fichier de l'environnement EAS,
+      # l'empreinte différait et les téléphones ignoraient l'OTA.
+      - name: google-services.json
+        run: |
+          test -n "$GS" || { echo "Secret GOOGLE_SERVICES_JSON_B64 manquant"; exit 1; }
+          echo "$GS" | base64 -d > google-services.json
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+
+      # Garde-fou : l'OTA ne part que si son empreinte correspond à un APK installé
+      - name: Vérifier l'empreinte
+        run: |
+          FP=$(npx expo-updates fingerprint:generate --platform android | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).hash))")
+          echo "Empreinte : $FP"
+          grep -qx "$FP" ../.github/apk-fingerprints.txt || { echo "Aucun APK avec cette empreinte : il faut un nouvel APK (puis ajouter l'empreinte dans .github/apk-fingerprints.txt)"; exit 1; }
+
       - name: Publier l'OTA
         run: eas update --channel preview --environment preview --non-interactive --message "$(git log -1 --pretty=%s)"
 

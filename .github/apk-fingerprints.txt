@@ -1,0 +1,3 @@
+# Empreintes (runtime version) des APK installés sur les téléphones.
+# Une OTA publiée par la CI doit avoir une de ces empreintes.
+a7de57d5815dc96a20d4952b776324c507d9b252

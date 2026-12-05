@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Stats Paws Peace</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #F6F3EE; --card: #FFFFFF; --text: #2E2A26; --muted: #7A7068; --line: #ECE6DD; --track: #F1ECE4;
+    --nara: #3B82C4; --leon: #E07A2E; --accent: #2E2A26; --onaccent: #FFFFFF; --out: #D9434F;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141312; --card: #1E1C1A; --text: #EDE8E2; --muted: #A39A90; --line: #2E2B28; --track: #282522;
+      --nara: #5B9FE0; --leon: #E5803A; --accent: #EDE8E2; --onaccent: #141312; --out: #F0707A;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 28px; margin: 0; letter-spacing: -0.02em; }
+  h2 { font-size: 17px; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 0; font-size: 14px; }
+  .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+
+  .seg { display: inline-flex; background: var(--track); border-radius: 999px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .seg.small button { font-size: 13px; padding: 4px 10px; }
+
+  .grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border-radius: 20px; padding: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); min-width: 0; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
+  .chart { position: relative; height: 240px; }
+  .chart.tall { height: 280px; }
+  #content > * + * { margin-top: 16px; }
+
+  /* Cartes par chat */
+  .cat-card { border-top: 4px solid var(--c); }
+  .cat-title { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 12px; height: 12px; border-radius: 4px; background: var(--c); flex: none; }
+  .cat-title h2 { font-size: 22px; }
+  .status { margin-left: auto; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--track); color: var(--muted); white-space: nowrap; }
+  .status.out { color: var(--out); }
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; margin: 16px 0; }
+  .kpi .v { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .insights { list-style: none; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: grid; gap: 6px; font-size: 14px; }
+  .insights li { display: flex; gap: 8px; }
+  .insights .ico { width: 20px; text-align: center; flex: none; }
+
+  .together { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .together .big { font-size: 22px; font-weight: 800; }
+  .together .warn { font-size: 20px; }
+
+  /* Carte de chaleur */
+  .heat { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 2px; font-size: 11px; color: var(--muted); }
+  .heat .cell { height: 22px; border-radius: 3px; background: var(--track); }
+  @media (max-width: 600px) { .heat .cell { height: 14px; border-radius: 2px; } .heat { gap: 1px; } }
+  .heat .cell:hover { outline: 2px solid var(--text); outline-offset: -1px; }
+  .heat .rl { align-self: center; }
+  .heat .hl { text-align: center; }
+  .scale { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .scale .bar { width: 120px; height: 8px; border-radius: 4px; }
+
+  .tip { position: fixed; pointer-events: none; z-index: 10; background: var(--text); color: var(--bg); padding: 6px 10px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .1s; }
+  .tip b { font-size: 14px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 24px; }
+  @media (max-width: 420px) { .kpi .v { font-size: 19px; } h1 { font-size: 24px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1>Nara &amp; Léon</h1>
+      <p class="sub">Les sorties en chiffres</p>
+    </div>
+    <div class="seg" id="range" role="group" aria-label="Période"></div>
+  </div>
+
+  <div id="content">
+    <div class="grid two" id="cats"></div>
+
+    <section class="card" id="together"></section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Temps passé dehors</h2>
+        <div class="seg small" id="gran" role="group" aria-label="Regroupement"></div>
+      </div>
+      <p class="hint">Une sortie à cheval sur deux jours est répartie entre les deux.</p>
+      <div class="chart tall"><canvas id="c-timeline"></canvas></div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <div class="card-head">
+          <h2>Jours préférés</h2>
+          <div class="seg small" id="dowm" role="group" aria-label="Mesure"></div>
+        </div>
+        <p class="hint" id="dow-hint"></p>
+        <div class="chart"><canvas id="c-dow"></canvas></div>
+      </section>
+      <section class="card">
+        <h2>Durée des sorties</h2>
+        <p class="hint">Nombre de sorties selon leur durée.</p>
+        <div class="chart"><canvas id="c-dur"></canvas></div>
+      </section>
+    </div>
+
+    <div class="grid two">
+      <section class="card">
+        <h2>Heures de départ</h2>
+        <p class="hint">À quelle heure commencent les sorties.</p>
+        <div class="chart"><canvas id="c-deps"></canvas></div>
+      </section>
+      <section class="card">
+        <h2>Dehors selon l'heure</h2>
+        <p class="hint">Part du temps passé dehors à chaque heure de la journée. Les creux = les heures où ils ne sortent pas.</p>
+        <div class="chart"><canvas id="c-presence"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Semaine type</h2>
+        <div class="seg small" id="heatcat" role="group" aria-label="Chat"></div>
+      </div>
+      <p class="hint">Part du temps passé dehors, par jour de la semaine et par heure. Plus c'est foncé, plus le chat est souvent dehors.</p>
+      <div class="heat" id="heat"></div>
+      <div class="scale"><span>jamais</span><span class="bar" id="heat-scale"></span><span id="heat-max"></span></div>
+    </section>
+  </div>
+
+  <footer id="foot"></footer>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script id="data" type="application/json">__STATS_DATA__</script>
+<script>
+(() => {
+  const RAW = JSON.parse(document.getElementById('data').textContent);
+  const NOW = RAW.now;
+  const CATS = ['nara', 'leon'];
+  const NAME = { nara: 'Nara', leon: 'Léon' };
+  const MIN = 60e3, H = 3600e3, DAY = 24 * H;
+  const DOW = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  const DOW_LONG = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const RANGES = [{ v: 7, l: '7 j' }, { v: 30, l: '30 j' }, { v: 90, l: '3 mois' }, { v: 365, l: '1 an' }, { v: 0, l: 'Tout' }];
+  const GRANS = [{ v: 'day', l: 'Jour' }, { v: 'week', l: 'Semaine' }, { v: 'month', l: 'Mois' }];
+  const DOWM = [{ v: 'time', l: 'Temps' }, { v: 'count', l: 'Sorties' }];
+  const DUR_BUCKETS = [
+    { max: 15 * MIN, l: '< 15 min' }, { max: 30 * MIN, l: '15–30 min' }, { max: H, l: '30 min–1 h' },
+    { max: 2 * H, l: '1–2 h' }, { max: 4 * H, l: '2–4 h' }, { max: Infinity, l: '> 4 h' },
+  ];
+
+  const ALL = RAW.sessions.map(([cat, s, e]) => ({ cat, s, e: e ?? NOW, open: e === null }));
+  const FIRST = ALL.length ? Math.min(...ALL.map((x) => x.s)) : NOW;
+
+  const state = { range: 30, gran: 'day', dowm: 'time', heat: 'nara' };
+  const charts = {};
+
+  // ---------- Dates ----------
+  const sod = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
+  const sow = (t) => addDays(sod(t), -((new Date(t).getDay() + 6) % 7));
+  const som = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
+  const addMonths = (t, n) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); };
+  const dowOf = (d) => (d.getDay() + 6) % 7; // 0 = lundi
+  const pad = (n) => String(n).padStart(2, '0');
+
+  // ---------- Formats ----------
+  function dur(ms) {
+    const m = Math.round(ms / MIN);
+    if (m < 60) return `${m} min`;
+    const h = Math.floor(m / 60), r = m % 60;
+    if (h >= 48) return `${Math.round(h / 24)} j ${h % 24} h`;
+    return r ? `${h} h ${pad(r)}` : `${h} h`;
+  }
+  const hm = (t) => { const d = new Date(t); return `${d.getHours()} h ${pad(d.getMinutes())}`; };
+  const dateShort = (t) => { const d = new Date(t); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+  const pct = (x) => `${Math.round(x * 100)} %`;
+  const num = (x, dec = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: dec, minimumFractionDigits: 0 });
+  const hourRange = (a, b) => `${a} h et ${b % 24} h`;
+
+  // Appelle cb(dateDébutHeure, ms) pour chaque tranche horaire entre s et e
+  function eachHour(s, e, cb) {
+    let t = s;
+    while (t < e) {
+      const d = new Date(t);
+      d.setMinutes(0, 0, 0);
+      const next = Math.min(e, d.getTime() + H);
+      cb(d, next - t);
+      t = next;
+    }
+  }
+  const grid7x24 = () => Array.from({ length: 7 }, () => new Array(24).fill(0));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+  // ---------- Calculs ----------
+  function compute() {
+    const start = Math.max(state.range ? addDays(sod(NOW), -(state.range - 1)) : sod(FIRST), sod(FIRST));
+    const days = Math.max((NOW - start) / DAY, 1 / 24);
+
+    // temps « disponible » pour chaque case jour×heure de la période (pour faire des moyennes)
+    const expo = grid7x24();
+    eachHour(start, NOW, (d, ms) => (expo[dowOf(d)][d.getHours()] += ms));
+    const expoDow = expo.map(sum);
+    const expoHour = Array.from({ length: 24 }, (_, h) => sum(expo.map((r) => r[h])));
+
+    const cats = {};
+    for (const c of CATS) {
+      const mine = ALL.filter((x) => x.cat === c);
+      const ss = mine.filter((x) => x.e > start);
+      const started = ss.filter((x) => x.s >= start);
+      const durs = started.map((x) => x.e - x.s).sort((a, b) => a - b);
+      const cell = grid7x24();
+      let total = 0;
+      for (const x of ss) eachHour(Math.max(x.s, start), x.e, (d, ms) => { cell[dowOf(d)][d.getHours()] += ms; total += ms; });
+      const deps = new Array(24).fill(0), depsDow = new Array(7).fill(0);
+      for (const x of started) { const d = new Date(x.s); deps[d.getHours()]++; depsDow[dowOf(d)]++; }
+      const longest = started.reduce((a, x) => (!a || x.e - x.s > a.e - a.s ? x : a), null);
+      const presence = Array.from({ length: 24 }, (_, h) => (expoHour[h] ? sum(cell.map((r) => r[h])) / expoHour[h] : 0));
+      const dowTime = cell.map((r, i) => (expoDow[i] ? sum(r) / (expoDow[i] / DAY) : 0)); // ms dehors par jour
+      const dowCount = depsDow.map((n, i) => (expoDow[i] ? n / (expoDow[i] / DAY) : 0)); // sorties par jour
+      const durHist = DUR_BUCKETS.map(() => 0);
+      for (const v of durs) durHist[DUR_BUCKETS.findIndex((b) => v < b.max)]++;
+      const last = mine[mine.length - 1];
+      cats[c] = {
+        ss, started, durs, cell, total, deps, presence, dowTime, dowCount, durHist, longest,
+        open: last && last.open ? last : null,
+        avg: durs.length ? sum(durs) / durs.length : 0,
+        median: durs.length ? durs[Math.floor(durs.length / 2)] : 0,
+        perDay: total / days,
+        outingsPerDay: started.length / days,
+      };
+    }
+
+    // Les deux dehors en même temps
+    const A = cats.nara.ss, B = cats.leon.ss;
+    let i = 0, j = 0, tMs = 0, tN = 0;
+    while (i < A.length && j < B.length) {
+      const s = Math.max(A[i].s, B[j].s, start), e = Math.min(A[i].e, B[j].e);
+      if (e > s) { tMs += e - s; tN++; }
+      if (A[i].e < B[j].e) i++; else j++;
+    }
+
+    return { start, days, expo, cats, together: { ms: tMs, n: tN } };
+  }
+
+  // Plus longue plage d'heures consécutives (en boucle sur minuit) où le chat est quasiment jamais dehors
+  function quietRange(presence) {
+    const quiet = presence.map((p) => p < 0.02);
+    if (quiet.every(Boolean)) return null;
+    let best = null;
+    for (let s = 0; s < 24; s++) {
+      if (!quiet[s] || quiet[(s + 23) % 24]) continue; // début d'une plage
+      let n = 0;
+      while (quiet[(s + n) % 24] && n < 24) n++;
+      if (!best || n > best.n) best = { s, n };
+    }
+    return best && best.n >= 2 ? best : null;
+  }
+
+  // ---------- Thème des graphiques ----------
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  function theme() {
+    return { nara: css('--nara'), leon: css('--leon'), text: css('--text'), muted: css('--muted'), line: css('--line'), card: css('--card') };
+  }
+  function alpha(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+
+  function baseOptions(T, { yFmt, tipFmt, stacked } = {}) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 250 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', align: 'end', labels: { color: T.muted, boxWidth: 12, boxHeight: 12, useBorderRadius: true, borderRadius: 3 } },
+        tooltip: {
+          backgroundColor: T.text, titleColor: T.card, bodyColor: T.card, padding: 10, cornerRadius: 8, boxPadding: 4,
+          callbacks: { label: (ctx) => ` ${ctx.dataset.label} : ${tipFmt ? tipFmt(ctx.parsed.y, ctx) : ctx.parsed.y}` },
+        },
+      },
+      scales: {
+        x: { stacked, grid: { display: false }, border: { color: T.line }, ticks: { color: T.muted, maxRotation: 0, autoSkipPadding: 8 } },
+        y: { stacked, beginAtZero: true, grid: { color: T.line }, border: { display: false }, ticks: { color: T.muted, maxTicksLimit: 5, callback: yFmt } },
+      },
+    };
+  }
+  function barSet(T, c, data) {
+    return { label: NAME[c], data, backgroundColor: T[c], hoverBackgroundColor: alpha(T[c], 0.8), borderRadius: 4, borderSkipped: 'start', categoryPercentage: 0.72, barPercentage: 0.92, maxBarThickness: 28 };
+  }
+  function draw(id, config) {
+    if (charts[id]) charts[id].destroy();
+    charts[id] = new Chart(document.getElementById(id), config);
+  }
+
+  // ---------- Rendu ----------
+  function el(tag, attrs = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'style') n.style.cssText = v; else if (k === 'class') n.className = v; else n.setAttribute(k, v);
+    }
+    for (const k of kids) n.append(k);
+    return n;
+  }
+
+  function seg(id, options, key) {
+    const box = document.getElementById(id);
+    box.replaceChildren(...options.map((o) => {
+      const b = el('button', { type: 'button', 'aria-pressed': String(state[key] === o.v) }, o.l);
+      b.onclick = () => {
+        state[key] = o.v;
+        if (key === 'range') state.gran = o.v === 0 || o.v >= 365 ? 'month' : o.v >= 90 ? 'week' : 'day';
+        render();
+      };
+      return b;
+    }));
+  }
+
+  function renderCats(R) {
+    const box = document.getElementById('cats');
+    box.replaceChildren(...CATS.map((c) => {
+      const d = R.cats[c];
+      const status = d.open
+        ? el('span', { class: 'status out' }, `Dehors depuis ${hm(d.open.s)}`)
+        : el('span', { class: 'status' }, "À l'intérieur");
+      const kpi = (v, l) => el('div', { class: 'kpi' }, el('div', { class: 'v' }, v), el('div', { class: 'l' }, l));
+      const has = d.started.length > 0;
+      const kpis = el('div', { class: 'kpis' },
+        kpi(String(d.started.length), 'sorties'),
+        kpi(has ? num(d.outingsPerDay) : '—', 'sorties / jour'),
+        kpi(dur(d.perDay), 'dehors / jour'),
+        kpi(has ? dur(d.avg) : '—', 'durée moyenne'),
+        kpi(has ? dur(d.median) : '—', 'durée médiane'),
+        kpi(d.longest ? dur(d.longest.e - d.longest.s) : '—', 'plus longue'),
+      );
+      const ins = el('ul', { class: 'insights' });
+      const add = (ico, text) => ins.append(el('li', {}, el('span', { class: 'ico' }, ico), el('span', {}, text)));
+      if (has) {
+        const bestDow = d.dowTime.indexOf(Math.max(...d.dowTime));
+        add('📅', `Jour préféré : le ${DOW_LONG[bestDow]} (${dur(d.dowTime[bestDow])} dehors en moyenne)`);
+        const bestH = d.deps.indexOf(Math.max(...d.deps));
+        add('🚪', `Sort le plus souvent entre ${hourRange(bestH, bestH + 1)} (${d.deps[bestH]} sortie${d.deps[bestH] > 1 ? 's' : ''})`);
+        const peak = d.presence.indexOf(Math.max(...d.presence));
+        add('☀️', `Le plus souvent dehors entre ${hourRange(peak, peak + 1)} (${pct(d.presence[peak])} du temps)`);
+        const q = quietRange(d.presence);
+        add('🌙', q ? `Ne sort quasiment jamais entre ${hourRange(q.s, q.s + q.n)}` : 'Pas de plage horaire vraiment calme');
+        if (d.longest) add('🏆', `Plus longue balade : ${dur(d.longest.e - d.longest.s)}, le ${dateShort(d.longest.s)} à ${hm(d.longest.s)}`);
+      } else {
+        add('💤', 'Aucune sortie sur cette période');
+      }
+      return el('section', { class: 'card cat-card', style: `--c: var(--${c})` },
+        el('div', { class: 'cat-title' }, el('span', { class: 'dot' }), el('h2', {}, NAME[c]), status), kpis, ins);
+    }));
+  }
+
+  function renderTogether(R) {
+    const t = R.together;
+    const box = document.getElementById('together');
+    box.replaceChildren(el('div', { class: 'together' },
+      el('span', { class: 'warn' }, '⚠️'),
+      el('div', {},
+        el('h2', {}, 'Les deux dehors en même temps'),
+        el('div', { class: 'hint', style: 'margin:2px 0 0' }, t.n ? 'Le risque de bagarre que l\'app surveille.' : 'Jamais sur cette période. 🎉')),
+      el('div', { style: 'margin-left:auto;text-align:right' },
+        el('div', { class: 'big' }, `${t.n} fois`),
+        el('div', { class: 'hint', style: 'margin:0' }, `${dur(t.ms)} au total`))));
+  }
+
+  function renderTimeline(T, R) {
+    const g = state.gran;
+    const first = g === 'day' ? sod(R.start) : g === 'week' ? sow(R.start) : som(R.start);
+    const next = (t) => (g === 'day' ? addDays(t, 1) : g === 'week' ? addDays(t, 7) : addMonths(t, 1));
+    const buckets = [];
+    for (let t = first; t <= NOW; t = next(t)) buckets.push([t, next(t)]);
+    const values = (c) => buckets.map(([a, b]) => {
+      let ms = 0;
+      for (const x of R.cats[c].ss) {
+        const s = Math.max(x.s, a, R.start), e = Math.min(x.e, b);
+        if (e > s) ms += e - s;
+      }
+      return ms / H;
+    });
+    const label = ([t]) => {
+      const d = new Date(t);
+      if (g === 'month') return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+      return g === 'week' ? `sem. ${dateShort(t)}` : (state.range <= 7 ? `${DOW[dowOf(d)]} ${d.getDate()}` : dateShort(t));
+    };
+    const opts = baseOptions(T, { yFmt: (v) => `${num(v)} h`, tipFmt: (v) => dur(v * H) });
+    opts.plugins.tooltip.callbacks.title = (items) => {
+      const [a, b] = buckets[items[0].dataIndex];
+      if (g === 'day') return new Date(a).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      return g === 'week' ? `Semaine du ${dateShort(a)} au ${dateShort(addDays(b, -1))}` : new Date(a).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    };
+    if (g !== 'day') {
+      opts.plugins.tooltip.callbacks.afterLabel = (ctx) => {
+        const [a, b] = buckets[ctx.dataIndex];
+        const nd = (Math.min(b, NOW) - Math.max(a, R.start)) / DAY;
+        return nd > 0 ? `    soit ${dur((ctx.parsed.y * H) / nd)} / jour` : '';
+      };
+    }
+    draw('c-timeline', { type: 'bar', data: { labels: buckets.map(label), datasets: CATS.map((c) => barSet(T, c, values(c))) }, options: opts });
+  }
+
+  function renderDow(T, R) {
+    const time = state.dowm === 'time';
+    document.getElementById('dow-hint').textContent = time
+      ? 'Temps moyen passé dehors, selon le jour de la semaine.'
+      : 'Nombre moyen de sorties, selon le jour de la semaine.';
+    const opts = time
+      ? baseOptions(T, { yFmt: (v) => `${num(v)} h`, tipFmt: (v) => dur(v * H) })
+      : baseOptions(T, { yFmt: (v) => num(v), tipFmt: (v) => `${num(v)} sortie${v >= 2 ? 's' : ''} en moyenne` });
+    opts.plugins.tooltip.callbacks.title = (items) => DOW_LONG[items[0].dataIndex];
+    draw('c-dow', {
+      type: 'bar',
+      data: { labels: DOW, datasets: CATS.map((c) => barSet(T, c, time ? R.cats[c].dowTime.map((v) => v / H) : R.cats[c].dowCount)) },
+      options: opts,
+    });
+  }
+
+  function renderDur(T, R) {
+    const opts = baseOptions(T, {
+      tipFmt: (v, ctx) => {
+        const n = R.cats[CATS[ctx.datasetIndex]].durs.length;
+        return `${v} sortie${v > 1 ? 's' : ''}${n ? ` (${pct(v / n)})` : ''}`;
+      },
+    });
+    opts.scales.y.ticks.precision = 0;
+    draw('c-dur', { type: 'bar', data: { labels: DUR_BUCKETS.map((b) => b.l), datasets: CATS.map((c) => barSet(T, c, R.cats[c].durHist)) }, options: opts });
+  }
+
+  function renderHours(T, R) {
+    const labels = Array.from({ length: 24 }, (_, h) => `${h} h`);
+    const hTitle = (items) => `Entre ${hourRange(items[0].dataIndex, items[0].dataIndex + 1)}`;
+
+    const o1 = baseOptions(T, { tipFmt: (v) => `${v} sortie${v > 1 ? 's' : ''}` });
+    o1.scales.y.ticks.precision = 0;
+    o1.plugins.tooltip.callbacks.title = hTitle;
+    draw('c-deps', { type: 'bar', data: { labels, datasets: CATS.map((c) => barSet(T, c, R.cats[c].deps)) }, options: o1 });
+
+    const o2 = baseOptions(T, { yFmt: (v) => `${Math.round(v)} %`, tipFmt: (v) => `dehors ${Math.round(v)} % du temps` });
+    o2.plugins.tooltip.callbacks.title = hTitle;
+    o2.plugins.legend.labels.usePointStyle = true;
+    o2.plugins.legend.labels.pointStyle = 'line';
+    draw('c-presence', {
+      type: 'line',
+      data: {
+        labels,
+        datasets: CATS.map((c) => ({
+          label: NAME[c], data: R.cats[c].presence.map((p) => p * 100), borderColor: T[c], backgroundColor: alpha(T[c], 0.12),
+          fill: true, borderWidth: 2, tension: 0.35, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: T.card, pointHoverBackgroundColor: T[c],
+        })),
+      },
+      options: o2,
+    });
+  }
+
+  function renderHeat(T, R) {
+    const c = state.heat;
+    const d = R.cats[c];
+    const vals = d.cell.map((r, i) => r.map((ms, h) => (R.expo[i][h] ? ms / R.expo[i][h] : 0)));
+    const max = Math.max(0.01, ...vals.flat());
+    const box = document.getElementById('heat');
+    const kids = [el('span')];
+    for (let h = 0; h < 24; h++) kids.push(el('span', { class: 'hl' }, h % 3 === 0 ? String(h) : ''));
+    vals.forEach((row, i) => {
+      kids.push(el('span', { class: 'rl' }, DOW[i]));
+      row.forEach((v, h) => {
+        const cell = el('span', { class: 'cell', tabindex: '0' });
+        if (v > 0) cell.style.background = alpha(T[c], 0.12 + 0.88 * (v / max));
+        const show = (x, y) => tip(x, y, pct(v), `${DOW_LONG[i]}, ${hourRange(h, h + 1)} · ${NAME[c]} dehors`);
+        cell.addEventListener('pointermove', (e) => show(e.clientX, e.clientY));
+        cell.addEventListener('pointerleave', hideTip);
+        cell.addEventListener('focus', () => { const r = cell.getBoundingClientRect(); show(r.right, r.top); });
+        cell.addEventListener('blur', hideTip);
+        kids.push(cell);
+      });
+    });
+    box.replaceChildren(...kids);
+    document.getElementById('heat-scale').style.background = `linear-gradient(90deg, ${alpha(T[c], 0.12)}, ${T[c]})`;
+    document.getElementById('heat-max').textContent = `${pct(max)} du temps`;
+  }
+
+  const tipEl = document.getElementById('tip');
+  function tip(x, y, value, label) {
+    tipEl.replaceChildren(el('b', {}, value), el('div', {}, label));
+    tipEl.style.opacity = '1';
+    const w = tipEl.offsetWidth;
+    tipEl.style.left = `${Math.min(Math.max(8, x - w / 2), innerWidth - w - 8)}px`;
+    tipEl.style.top = `${Math.max(8, y - tipEl.offsetHeight - 12)}px`;
+  }
+  function hideTip() { tipEl.style.opacity = '0'; }
+
+  function render() {
+    seg('range', RANGES, 'range');
+    seg('gran', GRANS, 'gran');
+    seg('dowm', DOWM, 'dowm');
+    seg('heatcat', CATS.map((c) => ({ v: c, l: NAME[c] })), 'heat');
+    const R = compute();
+    const T = theme();
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.color = T.muted;
+    renderCats(R);
+    renderTogether(R);
+    renderTimeline(T, R);
+    renderDow(T, R);
+    renderDur(T, R);
+    renderHours(T, R);
+    renderHeat(T, R);
+    const since = new Date(R.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    document.getElementById('foot').textContent =
+      `Du ${since} à aujourd'hui · ${ALL.length} sorties enregistrées au total · données du ${new Date(NOW).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`;
+  }
+
+  if (!ALL.length) {
+    document.getElementById('content').replaceChildren(el('div', { class: 'card empty' }, 'Pas encore de sortie enregistrée.'));
+    return;
+  }
+  if (!window.Chart) {
+    document.getElementById('content').replaceChildren(el('div', { class: 'card empty' }, 'Impossible de charger la librairie de graphiques. Vérifie ta connexion.'));
+    return;
+  }
+  render();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+})();
+</script>
+</body>
+</html>

@@ -4,8 +4,9 @@ const fs = require('fs');
 // Il n'est pas commité (repo public) : sur les serveurs EAS il arrive par la
 // variable d'environnement fichier GOOGLE_SERVICES_JSON, en local on prend le fichier.
 module.exports = ({ config }) => {
-  const file =
-    process.env.GOOGLE_SERVICES_JSON ?? (fs.existsSync('./google-services.json') ? './google-services.json' : null);
+  // Le fichier local passe en premier : c'est lui qui a servi à calculer l'empreinte de l'APK
+  // (la CI l'écrit depuis un secret GitHub avant de publier une OTA).
+  const file = fs.existsSync('./google-services.json') ? './google-services.json' : process.env.GOOGLE_SERVICES_JSON ?? null;
   if (file) config.android.googleServicesFile = file;
   return config;
 };

@@ -387,7 +387,7 @@ function CatRow({ c, state, t, big }) {
             {out ? `Dehors · ${sinceLabel(state.updatedAt)}` : "À l'intérieur"}
           </Text>
         </View>
-        {out && state.outsideToday != null && (
+        {state?.outsideToday != null && (
           <Text style={[styles.today, { color: t.muted }]}>{todayLabel(state.outsideToday)}</Text>
         )}
       </View>

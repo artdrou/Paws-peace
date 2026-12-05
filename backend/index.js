@@ -70,10 +70,24 @@ async function initDb() {
   await pool.query('ALTER TABLE cats ADD COLUMN IF NOT EXISTS reminded_for TIMESTAMPTZ');
 }
 
+// outsideToday : secondes passées dehors depuis minuit (heure de Paris), sortie en cours comprise
 async function getStatus() {
-  const { rows } = await pool.query('SELECT name, outside, updated_at FROM cats');
+  const { rows } = await pool.query(
+    `WITH day AS (SELECT (date_trunc('day', now() AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'Europe/Paris') AS d),
+     ev AS (
+       SELECT cat, outside, at, LEAD(at) OVER (PARTITION BY cat ORDER BY at, id) AS next_at
+       FROM events WHERE at >= (SELECT d FROM day) - interval '3 days'
+     )
+     SELECT c.name, c.outside, c.updated_at,
+       COALESCE((
+         SELECT SUM(EXTRACT(EPOCH FROM COALESCE(ev.next_at, now()) - GREATEST(ev.at, day.d)))
+         FROM ev, day
+         WHERE ev.cat = c.name AND ev.outside AND COALESCE(ev.next_at, now()) > day.d
+       ), 0)::float AS outside_today
+     FROM cats c`
+  );
   const status = {};
-  for (const r of rows) status[r.name] = { outside: r.outside, updatedAt: r.updated_at };
+  for (const r of rows) status[r.name] = { outside: r.outside, updatedAt: r.updated_at, outsideToday: Math.round(r.outside_today) };
   return status;
 }
 

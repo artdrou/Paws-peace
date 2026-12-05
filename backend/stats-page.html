@@ -56,6 +56,13 @@
   .insights li { display: flex; gap: 8px; }
   .insights .ico { width: 20px; text-align: center; flex: none; }
 
+  .split { display: flex; gap: 2px; height: 14px; margin: 4px 0 6px; }
+  .split span { border-radius: 4px; min-width: 2px; }
+  .split-legend { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin-bottom: 4px; }
+  .split-legend b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .split-legend .r { text-align: right; }
+  .kpis.fair { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 0; }
+  .kpi .v small { font-size: 13px; font-weight: 600; color: var(--muted); }
   .together { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .together .big { font-size: 22px; font-weight: 800; }
   .together .warn { font-size: 20px; }
@@ -91,6 +98,36 @@
     <div class="grid two" id="cats"></div>
 
     <section class="card" id="together"></section>
+
+    <section class="card">
+      <h2>Équité</h2>
+      <p class="hint">Les deux chats ne sortent jamais ensemble : ils se partagent le temps dehors.</p>
+      <div class="split" id="split"></div>
+      <div class="split-legend" id="split-legend"></div>
+      <div class="kpis fair" id="fair"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Partage du temps dehors</h2>
+        <div class="seg small" id="sgran" role="group" aria-label="Regroupement"></div>
+      </div>
+      <p class="hint">Part de chaque chat dans le temps passé dehors. La ligne du milieu = 50 / 50.</p>
+      <div class="chart"><canvas id="c-share"></canvas></div>
+    </section>
+
+    <div class="grid two">
+      <section class="card">
+        <h2>Écart cumulé</h2>
+        <p class="hint">Avance d'un chat sur l'autre en temps dehors depuis le début de la période. Au-dessus : Nara a plus profité, en dessous : Léon.</p>
+        <div class="chart"><canvas id="c-gap"></canvas></div>
+      </section>
+      <section class="card">
+        <h2>Partage des créneaux</h2>
+        <p class="hint">Qui profite de quels moments de la journée.</p>
+        <div class="chart"><canvas id="c-slots"></canvas></div>
+      </section>
+    </div>
 
     <section class="card">
       <div class="card-head">
@@ -167,7 +204,7 @@
   const ALL = RAW.sessions.map(([cat, s, e]) => ({ cat, s, e: e ?? NOW, open: e === null }));
   const FIRST = ALL.length ? Math.min(...ALL.map((x) => x.s)) : NOW;
 
-  const state = { range: 30, gran: 'day', dowm: 'time', heat: 'nara' };
+  const state = { range: 30, gran: 'day', sgran: 'day', dowm: 'time', heat: 'nara' };
   const charts = {};
 
   // ---------- Dates ----------
@@ -249,14 +286,68 @@
 
     // Les deux dehors en même temps
     const A = cats.nara.ss, B = cats.leon.ss;
+    const togetherCell = grid7x24();
     let i = 0, j = 0, tMs = 0, tN = 0;
     while (i < A.length && j < B.length) {
       const s = Math.max(A[i].s, B[j].s, start), e = Math.min(A[i].e, B[j].e);
-      if (e > s) { tMs += e - s; tN++; }
+      if (e > s) { tMs += e - s; tN++; eachHour(s, e, (d, ms) => (togetherCell[dowOf(d)][d.getHours()] += ms)); }
       if (A[i].e < B[j].e) i++; else j++;
     }
 
-    return { start, days, expo, cats, together: { ms: tMs, n: tN } };
+    // Jours complets (hors aujourd'hui) sans aucune sortie
+    const today = sod(NOW);
+    let fullDays = 0;
+    for (let t = sod(start); t < today; t = addDays(t, 1)) fullDays++;
+    for (const c of CATS) {
+      const outDays = new Set();
+      for (const x of cats[c].ss) for (let t = sod(Math.max(x.s, start)); t < x.e; t = addDays(t, 1)) outDays.add(t);
+      let n = 0;
+      for (let t = sod(start); t < today; t = addDays(t, 1)) if (!outDays.has(t)) n++;
+      cats[c].daysWithout = n;
+    }
+
+    // Attente : quand un chat rentre, temps avant que l'autre sorte
+    // (seulement si l'autre sort avant que le premier ne ressorte)
+    for (const c of CATS) {
+      const mine = cats[c].ss, theirs = cats[c === 'nara' ? 'leon' : 'nara'].ss;
+      const waits = [];
+      mine.forEach((x, k) => {
+        if (x.open) return;
+        const nextMine = mine[k + 1] ? mine[k + 1].s : Infinity;
+        const o = theirs.find((y) => y.s >= x.e);
+        if (o && o.s < nextMine) waits.push(o.s - x.e);
+      });
+      waits.sort((a, b) => a - b);
+      cats[c].waitAfter = waits.length ? waits[Math.floor(waits.length / 2)] : null; // médiane
+    }
+
+    // Extérieur libre : personne dehors, sur toute la journée et en journée (7 h – 22 h)
+    const freeShare = (hours) => {
+      let avail = 0, out = 0;
+      for (let d = 0; d < 7; d++) for (const h of hours) {
+        avail += expo[d][h];
+        out += cats.nara.cell[d][h] + cats.leon.cell[d][h] - togetherCell[d][h];
+      }
+      return avail ? 1 - out / avail : 0;
+    };
+    const all24 = Array.from({ length: 24 }, (_, h) => h);
+    const free = { all: freeShare(all24), day: freeShare(all24.filter((h) => h >= 7 && h < 22)) };
+
+    return { start, days, expo, cats, together: { ms: tMs, n: tN }, fullDays, free };
+  }
+
+  // Créneaux de la journée pour le partage des « bons moments »
+  const SLOTS = [
+    { l: 'Matin (6–12 h)', hours: [6, 12], days: [0, 1, 2, 3, 4, 5, 6] },
+    { l: 'Après-midi (12–18 h)', hours: [12, 18], days: [0, 1, 2, 3, 4, 5, 6] },
+    { l: 'Soir (18–24 h)', hours: [18, 24], days: [0, 1, 2, 3, 4, 5, 6] },
+    { l: 'Nuit (0–6 h)', hours: [0, 6], days: [0, 1, 2, 3, 4, 5, 6] },
+    { l: 'Week-end', hours: [0, 24], days: [5, 6] },
+  ];
+  function slotTime(cell, slot) {
+    let ms = 0;
+    for (const d of slot.days) for (let h = slot.hours[0]; h < slot.hours[1]; h++) ms += cell[d][h];
+    return ms;
   }
 
   // Plus longue plage d'heures consécutives (en boucle sur minuit) où le chat est quasiment jamais dehors
@@ -326,7 +417,7 @@
       const b = el('button', { type: 'button', 'aria-pressed': String(state[key] === o.v) }, o.l);
       b.onclick = () => {
         state[key] = o.v;
-        if (key === 'range') state.gran = o.v === 0 || o.v >= 365 ? 'month' : o.v >= 90 ? 'week' : 'day';
+        if (key === 'range') state.gran = state.sgran = o.v === 0 || o.v >= 365 ? 'month' : o.v >= 90 ? 'week' : 'day';
         render();
       };
       return b;
@@ -383,31 +474,42 @@
         el('div', { class: 'hint', style: 'margin:0' }, `${dur(t.ms)} au total`))));
   }
 
-  function renderTimeline(T, R) {
-    const g = state.gran;
+  // Tranches de temps (jour / semaine / mois) de la période, avec le temps dehors de chaque chat
+  function bucketize(R, g) {
     const first = g === 'day' ? sod(R.start) : g === 'week' ? sow(R.start) : som(R.start);
     const next = (t) => (g === 'day' ? addDays(t, 1) : g === 'week' ? addDays(t, 7) : addMonths(t, 1));
     const buckets = [];
     for (let t = first; t <= NOW; t = next(t)) buckets.push([t, next(t)]);
-    const values = (c) => buckets.map(([a, b]) => {
-      let ms = 0;
-      for (const x of R.cats[c].ss) {
-        const s = Math.max(x.s, a, R.start), e = Math.min(x.e, b);
-        if (e > s) ms += e - s;
-      }
-      return ms / H;
-    });
+    const ms = {};
+    for (const c of CATS) {
+      ms[c] = buckets.map(([a, b]) => {
+        let v = 0;
+        for (const x of R.cats[c].ss) {
+          const s = Math.max(x.s, a, R.start), e = Math.min(x.e, b);
+          if (e > s) v += e - s;
+        }
+        return v;
+      });
+    }
     const label = ([t]) => {
       const d = new Date(t);
       if (g === 'month') return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
       return g === 'week' ? `sem. ${dateShort(t)}` : (state.range <= 7 ? `${DOW[dowOf(d)]} ${d.getDate()}` : dateShort(t));
     };
-    const opts = baseOptions(T, { yFmt: (v) => `${num(v)} h`, tipFmt: (v) => dur(v * H) });
-    opts.plugins.tooltip.callbacks.title = (items) => {
+    const title = (items) => {
       const [a, b] = buckets[items[0].dataIndex];
       if (g === 'day') return new Date(a).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
       return g === 'week' ? `Semaine du ${dateShort(a)} au ${dateShort(addDays(b, -1))}` : new Date(a).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
     };
+    return { buckets, ms, labels: buckets.map(label), title };
+  }
+
+  function renderTimeline(T, R) {
+    const g = state.gran;
+    const { buckets, ms, labels, title } = bucketize(R, g);
+    const values = (c) => ms[c].map((v) => v / H);
+    const opts = baseOptions(T, { yFmt: (v) => `${num(v)} h`, tipFmt: (v) => dur(v * H) });
+    opts.plugins.tooltip.callbacks.title = title;
     if (g !== 'day') {
       opts.plugins.tooltip.callbacks.afterLabel = (ctx) => {
         const [a, b] = buckets[ctx.dataIndex];
@@ -415,7 +517,101 @@
         return nd > 0 ? `    soit ${dur((ctx.parsed.y * H) / nd)} / jour` : '';
       };
     }
-    draw('c-timeline', { type: 'bar', data: { labels: buckets.map(label), datasets: CATS.map((c) => barSet(T, c, values(c))) }, options: opts });
+    draw('c-timeline', { type: 'bar', data: { labels, datasets: CATS.map((c) => barSet(T, c, values(c))) }, options: opts });
+  }
+
+  function renderFairness(T, R) {
+    const n = R.cats.nara.total, l = R.cats.leon.total, tot = n + l;
+    const pn = tot ? n / tot : 0.5;
+
+    // Barre de partage globale + légende
+    document.getElementById('split').replaceChildren(
+      el('span', { style: `flex:${tot ? n : 1};background:${T.nara}` }),
+      el('span', { style: `flex:${tot ? l : 1};background:${T.leon}` }));
+    document.getElementById('split-legend').replaceChildren(
+      el('div', {}, el('b', {}, tot ? pct(pn) : '—'), el('div', { class: 'hint', style: 'margin:0' }, `Nara · ${dur(n)}`)),
+      el('div', { class: 'r' }, el('b', {}, tot ? pct(1 - pn) : '—'), el('div', { class: 'hint', style: 'margin:0' }, `Léon · ${dur(l)}`)));
+
+    // Chiffres d'équité
+    const kpi = (v, small, lbl) => el('div', { class: 'kpi' }, el('div', { class: 'v' }, v, small ? el('small', {}, ` ${small}`) : ''), el('div', { class: 'l' }, lbl));
+    const w = (c) => (R.cats[c].waitAfter == null ? '—' : dur(R.cats[c].waitAfter));
+    document.getElementById('fair').replaceChildren(
+      kpi(`${R.cats.nara.daysWithout} · ${R.cats.leon.daysWithout}`, `/ ${R.fullDays} j`, 'jours sans sortie (Nara · Léon)'),
+      kpi(w('nara'), '', 'après une rentrée de Nara, Léon sort (médiane)'),
+      kpi(w('leon'), '', 'après une rentrée de Léon, Nara sort (médiane)'),
+      kpi(pct(R.free.day), '', 'extérieur libre en journée (7 h – 22 h)'),
+      kpi(pct(R.free.all), '', 'extérieur libre sur 24 h'));
+
+    // Partage par tranche de temps (100 %)
+    const B = bucketize(R, state.sgran);
+    const share = (c) => B.ms[c].map((v, i) => { const t = B.ms.nara[i] + B.ms.leon[i]; return t ? (v / t) * 100 : null; });
+    const o1 = baseOptions(T, { stacked: true, yFmt: (v) => `${v} %`, tipFmt: (v, ctx) => `${Math.round(v)} % (${dur(B.ms[CATS[ctx.datasetIndex]][ctx.dataIndex])})` });
+    o1.scales.y.max = 100;
+    o1.scales.y.ticks.stepSize = 25;
+    o1.scales.y.ticks.maxTicksLimit = 6;
+    o1.scales.y.grid.color = (ctx) => (ctx.tick.value === 50 ? T.muted : T.line);
+    o1.plugins.tooltip.callbacks.title = B.title;
+    draw('c-share', {
+      type: 'bar',
+      data: { labels: B.labels, datasets: CATS.map((c) => ({ ...barSet(T, c, share(c)), borderRadius: 0, borderSkipped: false, borderColor: T.card, borderWidth: { top: c === 'leon' ? 2 : 0 } })) },
+      options: o1,
+    });
+
+    // Écart cumulé (heures d'avance de Nara ; négatif = Léon devant)
+    const step = state.range && state.range <= 7 ? 3 * H : 0;
+    const pts = [];
+    for (let t = R.start; t < NOW; t = step ? t + step : addDays(t, 1)) pts.push(t);
+    pts.push(NOW);
+    const upTo = (c, t) => { let v = 0; for (const x of R.cats[c].ss) { const e = Math.min(x.e, t), s = Math.max(x.s, R.start); if (e > s) v += e - s; } return v; };
+    const gap = pts.map((t) => (upTo('nara', t) - upTo('leon', t)) / H);
+    const sideFmt = (v) => (Math.abs(v) < 1 / 120 ? 'égalité' : `${v > 0 ? 'Nara' : 'Léon'} a ${dur(Math.abs(v) * H)} d'avance`);
+    const o2 = baseOptions(T, { yFmt: (v) => (v === 0 ? '0' : `${v > 0 ? 'Nara' : 'Léon'} +${num(Math.abs(v))} h`) });
+    const lim = Math.max(1, ...gap.map(Math.abs)) * 1.15;
+    o2.plugins.legend.display = false;
+    o2.scales.y.beginAtZero = false;
+    o2.scales.y.suggestedMin = -lim; // symétrique autour de 0, graduations arrondies par Chart.js
+    o2.scales.y.suggestedMax = lim;
+    o2.scales.y.grid.color = (ctx) => (ctx.tick.value === 0 ? T.muted : T.line);
+    o2.scales.x.ticks.maxTicksLimit = 6;
+    o2.plugins.tooltip.callbacks.title = (items) => new Date(pts[items[0].dataIndex]).toLocaleString('fr-FR', step ? { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'long' });
+    o2.plugins.tooltip.callbacks.label = (ctx) => ` ${sideFmt(ctx.parsed.y)}`;
+    draw('c-gap', {
+      type: 'line',
+      data: {
+        labels: pts.map((t) => (step ? `${DOW[dowOf(new Date(t))]} ${new Date(t).getHours()} h` : dateShort(t))),
+        datasets: [{
+          label: 'Écart', data: gap, borderWidth: 2, tension: 0.25, pointRadius: 0, pointHoverRadius: 5,
+          borderColor: T.nara, pointHoverBorderColor: T.card,
+          pointHoverBackgroundColor: (ctx) => (ctx.parsed && ctx.parsed.y < 0 ? T.leon : T.nara),
+          segment: { borderColor: (ctx) => ((ctx.p0.parsed.y + ctx.p1.parsed.y) / 2 >= 0 ? T.nara : T.leon) },
+          fill: { target: 'origin', above: alpha(T.nara, 0.15), below: alpha(T.leon, 0.15) },
+        }],
+      },
+      options: o2,
+    });
+
+    // Partage des créneaux (barres horizontales 100 %)
+    const sm = {};
+    for (const c of CATS) sm[c] = SLOTS.map((s) => slotTime(R.cats[c].cell, s));
+    const o3 = baseOptions(T, { stacked: true });
+    o3.indexAxis = 'y';
+    o3.interaction.axis = 'y';
+    o3.scales = {
+      x: { stacked: true, min: 0, max: 100, grid: { color: (ctx) => (ctx.tick.value === 50 ? T.muted : T.line) }, border: { display: false }, ticks: { color: T.muted, stepSize: 25, callback: (v) => `${v} %` } },
+      y: { stacked: true, grid: { display: false }, border: { color: T.line }, ticks: { color: T.muted } },
+    };
+    o3.plugins.tooltip.callbacks.label = (ctx) => ` ${ctx.dataset.label} : ${Math.round(ctx.parsed.x)} % (${dur(sm[CATS[ctx.datasetIndex]][ctx.dataIndex])})`;
+    draw('c-slots', {
+      type: 'bar',
+      data: {
+        labels: SLOTS.map((s) => s.l),
+        datasets: CATS.map((c) => ({
+          ...barSet(T, c, SLOTS.map((_, i) => { const t = sm.nara[i] + sm.leon[i]; return t ? (sm[c][i] / t) * 100 : null; })),
+          borderRadius: 0, borderSkipped: false, borderColor: T.card, borderWidth: { left: c === 'leon' ? 2 : 0 },
+        })),
+      },
+      options: o3,
+    });
   }
 
   function renderDow(T, R) {
@@ -510,6 +706,7 @@
   function render() {
     seg('range', RANGES, 'range');
     seg('gran', GRANS, 'gran');
+    seg('sgran', GRANS, 'sgran');
     seg('dowm', DOWM, 'dowm');
     seg('heatcat', CATS.map((c) => ({ v: c, l: NAME[c] })), 'heat');
     const R = compute();
@@ -518,6 +715,7 @@
     Chart.defaults.color = T.muted;
     renderCats(R);
     renderTogether(R);
+    renderFairness(T, R);
     renderTimeline(T, R);
     renderDow(T, R);
     renderDur(T, R);

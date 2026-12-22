@@ -9,14 +9,14 @@ export const BG_TASK = 'CATS_BACKGROUND_NOTIFICATION';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Ne garde que la notif la plus récente par chat (et une seule alerte) :
-// « Nara est sortie / rentrée / sortie » -> il ne reste que la dernière.
+// Ne garde que la dernière sortie/rentrée, deux chats confondus (et une seule alerte).
+// Le `tag` envoyé par le serveur le fait déjà ; ceci rattrape les notifs restées affichées.
 export async function collapseNotifications() {
   const latest = {};
   const list = await Notifications.getPresentedNotificationsAsync();
   for (const n of [...list].sort((a, b) => b.date - a.date)) {
     const d = n.request.content.data || {};
-    const key = d.type === 'alert' ? 'alert' : d.type === 'move' ? `move-${d.cat}` : null;
+    const key = d.type === 'alert' || d.type === 'move' ? d.type : null;
     if (!key) continue;
     if (latest[key]) await Notifications.dismissNotificationAsync(n.request.identifier);
     else latest[key] = true;

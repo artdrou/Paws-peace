@@ -129,6 +129,9 @@ async function notify(cat, outside, status, senderToken) {
   const messages = [];
 
   const alert = outside && bothOut; // alerte : à tout le monde, y compris celui qui vient d'appuyer
+  // Une notif remplace la précédente de même tag, sur Android comme sur le web : un seul tag pour
+  // toutes les sorties/rentrées (deux chats confondus), l'alerte et les rappels ont le leur.
+  const tag = alert ? 'alert' : 'move';
   const title = alert
     ? '⚠️ Les deux chats sont dehors !'
     : outside
@@ -142,7 +145,7 @@ async function notify(cat, outside, status, senderToken) {
 
   if (alert) {
     for (const to of all) {
-      messages.push({ to, channelId: 'baston', priority: 'high', sound: 'bagarre.wav', title, body, data: { type: 'alert', cat, outside } });
+      messages.push({ to, channelId: 'baston', tag, priority: 'high', sound: 'bagarre.wav', title, body, data: { type: 'alert', cat, outside } });
     }
   } else {
     // Notif normale : à tout le monde sauf celui qui a appuyé
@@ -150,18 +153,18 @@ async function notify(cat, outside, status, senderToken) {
     const channelId = outside ? 'sortie' : 'rentree_miaou';
     const sound = 'miaou_sortie.wav'; // même miaulement pour sortie et rentrée
     for (const to of others) {
-      messages.push({ to, channelId, sound, priority: 'high', title, body, data: { type: 'move', cat, outside } });
+      messages.push({ to, channelId, tag, sound, priority: 'high', title, body, data: { type: 'move', cat, outside } });
     }
   }
 
-  // Web app : même notif ; le tag remplace la précédente du même chat (ou l'alerte précédente)
-  notifyWeb({ title, body, tag: alert ? 'alert' : `move-${cat}`, type: alert ? 'alert' : 'move' }, alert ? null : senderToken).catch(
+  // Web app : même notif, même tag
+  notifyWeb({ title, body, tag, type: tag }, alert ? null : senderToken).catch(
     (err) => console.error('notify web', err)
   );
 
   // Message silencieux (data-only) pour que les widgets se mettent à jour en arrière-plan
   for (const to of others) {
-    messages.push({ to, priority: 'high', data: { type: 'refresh', cat } }); // cat : l'app ne garde que la dernière notif de ce chat
+    messages.push({ to, priority: 'high', data: { type: 'refresh', cat } });
   }
 
   await sendAll(messages);
@@ -205,14 +208,15 @@ async function checkReminders() {
     const c = CATS[cat];
     const title = `⏰ ${c.name} est dehors depuis 2 h`;
     const body = 'Grosse balade ou oubli ?';
+    const tag = `reminder-${cat}`;
     const { rows: devices } = await pool.query('SELECT push_token FROM devices WHERE cat = $1', [cat]);
     await sendAll(
       devices
         .map((d) => d.push_token)
         .filter((t) => Expo.isExpoPushToken(t))
-        .map((to) => ({ to, channelId: 'sortie', sound: 'miaou_sortie.wav', priority: 'high', title, body, data: { type: 'reminder', cat } }))
+        .map((to) => ({ to, channelId: 'sortie', tag, sound: 'miaou_sortie.wav', priority: 'high', title, body, data: { type: 'reminder', cat } }))
     );
-    await notifyWeb({ title, body, tag: `reminder-${cat}`, type: 'reminder' }, null, cat);
+    await notifyWeb({ title, body, tag, type: 'reminder' }, null, cat);
   }
 }
 
